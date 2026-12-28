@@ -19,7 +19,7 @@ def register_discovery_tools(mcp):
         try:
             data = await call_commerce_api(
                 "GET",
-                "/api/restaurants",
+                "/api/v1/restaurants",
                 params={
                     "city": city,
                     "cuisine": cuisine,
@@ -41,7 +41,7 @@ def register_discovery_tools(mcp):
         restaurant_id: str = Field(..., min_length=1, description="Restaurant ID, e.g. R001"),
     ) -> Dict[str, Any]:
         try:
-            data = await call_commerce_api("GET", f"/api/restaurants/{restaurant_id}")
+            data = await call_commerce_api("GET", f"/api/v1/restaurants/{restaurant_id}")
             return {"ok": True, "restaurant": data}
         except (PermissionError, CommerceAPIError) as exc:
             return {"ok": False, "error": str(exc)}
@@ -71,7 +71,7 @@ def register_discovery_tools(mcp):
             allergens_csv = ",".join(exclude_allergens) if exclude_allergens else None
             data = await call_commerce_api(
                 "GET",
-                "/api/menu/search",
+                "/api/v1/menu/search",
                 params={
                     "q": query,
                     "city": city,
@@ -99,7 +99,7 @@ def register_discovery_tools(mcp):
         menu_item_id: str = Field(..., min_length=1, description="Menu item ID, e.g. D0001"),
     ) -> Dict[str, Any]:
         try:
-            data = await call_commerce_api("GET", f"/api/menu/{menu_item_id}")
+            data = await call_commerce_api("GET", f"/api/v1/menu/{menu_item_id}")
             return {"ok": True, "item": data}
         except (PermissionError, CommerceAPIError) as exc:
             return {"ok": False, "error": str(exc)}

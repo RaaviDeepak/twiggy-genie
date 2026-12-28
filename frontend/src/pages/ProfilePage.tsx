@@ -7,7 +7,7 @@ import { AuthModal } from "../components/AuthModal";
 const ALLERGY_OPTIONS = ["peanut", "dairy", "shellfish", "gluten", "soy", "egg", "tree_nut"];
 
 export const ProfilePage: React.FC = () => {
-  const { user, refreshProfile } = useAuth();
+  const { user, refreshProfile, logoutAll } = useAuth();
   const [authOpen, setAuthOpen] = useState(false);
 
   const [dietType, setDietType] = useState("veg");
@@ -51,7 +51,7 @@ export const ProfilePage: React.FC = () => {
 
   const savePreferences = async (e: React.FormEvent) => {
     e.preventDefault();
-    await api.put("/api/users/preferences", {
+    await api.put("/api/v1/users/preferences", {
       diet_type: dietType,
       allergies,
       default_city: defaultCity,
@@ -65,7 +65,7 @@ export const ProfilePage: React.FC = () => {
   const addAddress = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!addrLine.trim()) return;
-    await api.post("/api/users/addresses", {
+    await api.post("/api/v1/users/addresses", {
       label: addrLabel,
       address_line: addrLine,
       city: addrCity,
@@ -76,7 +76,7 @@ export const ProfilePage: React.FC = () => {
   };
 
   const deleteAddress = async (id: number) => {
-    await api.delete(`/api/users/addresses/${id}`);
+    await api.delete(`/api/v1/users/addresses/${id}`);
     await refreshProfile();
   };
 
@@ -88,8 +88,14 @@ export const ProfilePage: React.FC = () => {
         </div>
         <div>
           <h1 className="text-xl font-extrabold text-plum-900">{user.full_name}</h1>
-          <p className="text-sm text-slate-500">{user.email}</p>
+          <p className="text-sm text-slate-500">{user.email} · Role: {user.role}</p>
         </div>
+        <button
+          onClick={logoutAll}
+          className="ml-auto rounded-xl border border-red-200 bg-red-50 px-3.5 py-2 text-xs font-bold text-red-700 hover:bg-red-100"
+        >
+          Logout All Sessions
+        </button>
       </div>
 
       <div className="grid gap-6 md:grid-cols-2">

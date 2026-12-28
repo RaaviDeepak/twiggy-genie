@@ -10,7 +10,7 @@ from app.models import Conversation, Message, User
 from app.schemas.schemas import ChatRequest, ConversationOut, MessageOut
 from app.services.genie_agent import run_genie_stream
 
-router = APIRouter(prefix="/api/chat", tags=["Genie AI Chat"])
+router = APIRouter(prefix="/api/v1/chat", tags=["Genie AI Chat"])
 
 
 def _serialize_conversation(conv: Conversation) -> ConversationOut:
@@ -76,37 +76,40 @@ async def chat_stream(
     payload: ChatRequest,
     request: Request,
     current_user: User = Depends(get_current_user),
-    db: Session = Depends(get_db),
 ):
     auth_header = request.headers.get("authorization") or ""
     user_token = auth_header[7:].strip() if auth_header.lower().startswith("bearer ") else ""
 
-    conv_id = payload.conversation_id
-    if conv_id:
-        conv = (
-            db.query(Conversation)
-            .filter(Conversation.id == conv_id, Conversation.user_id == current_user.id)
-            .first()
-        )
-        if not conv:
-            raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Conversation not found")
-    else:
-        title = payload.message.strip()[:50] + ("..." if len(payload.message.strip()) > 50 else "")
-        conv = Conversation(id=str(uuid.uuid4()), user_id=current_user.id, title=title or "Food Chat")
-        db.add(conv)
-        db.commit()
-        conv_id = conv.id
+    db = SessionLocal()
+    try:
+        conv_id = payload.conversation_id
+        if conv_id:
+            conv = (
+                db.query(Conversation)
+                .filter(Conversation.id == conv_id, Conversation.user_id == current_user.id)
+                .first()
+            )
+            if not conv:
+                raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Conversation not found")
+        else:
+            title = payload.message.strip()[:50] + ("..." if len(payload.message.strip()) > 50 else "")
+            conv = Conversation(id=str(uuid.uuid4()), user_id=current_user.id, title=title or "Food Chat")
+            db.add(conv)
+            db.commit()
+            conv_id = conv.id
 
-    user_msg = Message(
-        id=str(uuid.uuid4()),
-        conversation_id=conv_id,
-        role="user",
-        content=payload.message.strip(),
-        tool_calls_json=[],
-        recommendations_json=[],
-    )
-    db.add(user_msg)
-    db.commit()
+        user_msg = Message(
+            id=str(uuid.uuid4()),
+            conversation_id=conv_id,
+            role="user",
+            content=payload.message.strip(),
+            tool_calls_json=[],
+            recommendations_json=[],
+        )
+        db.add(user_msg)
+        db.commit()
+    finally:
+        db.close()
 
     async def sse_generator():
         full_text_parts: List[str] = []

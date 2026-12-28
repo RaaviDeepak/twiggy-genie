@@ -58,8 +58,8 @@ def test_genie_e2e_chat_via_mcp():
         [sys.executable, "-m", "uvicorn", "app.main:app", "--host", "127.0.0.1", "--port", "8020"],
         cwd=str(ROOT_DIR / "backend"),
         env=env,
-        stdout=subprocess.PIPE,
-        stderr=subprocess.PIPE,
+        stdout=subprocess.DEVNULL,
+        stderr=subprocess.DEVNULL,
     )
     mcp_env = env.copy()
     mcp_env["MCP_PORT"] = "8021"
@@ -67,8 +67,8 @@ def test_genie_e2e_chat_via_mcp():
         [sys.executable, "server.py"],
         cwd=str(ROOT_DIR / "mcp-server"),
         env=mcp_env,
-        stdout=subprocess.PIPE,
-        stderr=subprocess.PIPE,
+        stdout=subprocess.DEVNULL,
+        stderr=subprocess.DEVNULL,
     )
     try:
         _wait_for_health("http://127.0.0.1:8020/health")
@@ -76,7 +76,7 @@ def test_genie_e2e_chat_via_mcp():
 
         # Login as demo user
         login = httpx.post(
-            "http://127.0.0.1:8020/api/auth/login",
+            "http://127.0.0.1:8020/api/v1/auth/login",
             json={"email": "demo@twiggygenie.in", "password": "Demo@1234"},
         )
         assert login.status_code == 200
@@ -84,12 +84,12 @@ def test_genie_e2e_chat_via_mcp():
         headers = {"Authorization": f"Bearer {token}"}
 
         # Clear cart
-        httpx.delete("http://127.0.0.1:8020/api/cart", headers=headers)
+        httpx.delete("http://127.0.0.1:8020/api/v1/cart", headers=headers)
 
         # 1. Ask Genie for spicy veg under 300 within 30 mins, no peanuts
         with httpx.stream(
             "POST",
-            "http://127.0.0.1:8020/api/chat/stream",
+            "http://127.0.0.1:8020/api/v1/chat/stream",
             json={"message": "Order spicy vegetarian food under ₹300, deliver within 30 minutes, and exclude peanuts."},
             headers=headers,
             timeout=20.0,
@@ -120,7 +120,7 @@ def test_genie_e2e_chat_via_mcp():
         # 2. Tell Genie to add the dish to cart
         with httpx.stream(
             "POST",
-            "http://127.0.0.1:8020/api/chat/stream",
+            "http://127.0.0.1:8020/api/v1/chat/stream",
             json={"conversation_id": conv_id, "message": f"Add {dish_id} to my cart"},
             headers=headers,
             timeout=20.0,
@@ -133,7 +133,7 @@ def test_genie_e2e_chat_via_mcp():
         # 3. Confirm order
         with httpx.stream(
             "POST",
-            "http://127.0.0.1:8020/api/chat/stream",
+            "http://127.0.0.1:8020/api/v1/chat/stream",
             json={"conversation_id": conv_id, "message": "Confirm order"},
             headers=headers,
             timeout=20.0,

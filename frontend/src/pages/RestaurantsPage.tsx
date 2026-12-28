@@ -35,7 +35,7 @@ export const RestaurantsPage: React.FC = () => {
     if (cuisine) params.cuisine = cuisine;
     if (maxPriceBand) params.max_price_band = Number(maxPriceBand);
     if (minRating) params.min_rating = Number(minRating);
-    const res = await api.get<Restaurant[]>("/api/restaurants", { params });
+    const res = await api.get<Restaurant[]>("/api/v1/restaurants", { params });
     setRestaurants(res.data);
   };
 
@@ -49,7 +49,7 @@ export const RestaurantsPage: React.FC = () => {
   }, [searchParams]);
 
   const openRestaurant = async (id: string) => {
-    const res = await api.get<RestaurantDetail>(`/api/restaurants/${id}`);
+    const res = await api.get<RestaurantDetail>(`/api/v1/restaurants/${id}`);
     setSelected(res.data);
   };
 

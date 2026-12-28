@@ -9,6 +9,7 @@ import { RestaurantsPage } from "./pages/RestaurantsPage";
 import { CheckoutPage } from "./pages/CheckoutPage";
 import { OrderTrackingPage } from "./pages/OrderTrackingPage";
 import { ProfilePage } from "./pages/ProfilePage";
+import { AdminPage } from "./pages/AdminPage";
 
 export const App: React.FC = () => {
   return (
@@ -25,6 +26,7 @@ export const App: React.FC = () => {
               <Route path="/orders" element={<OrderTrackingPage />} />
               <Route path="/orders/:id" element={<OrderTrackingPage />} />
               <Route path="/profile" element={<ProfilePage />} />
+              <Route path="/admin" element={<AdminPage />} />
             </Routes>
           </div>
         </CartProvider>

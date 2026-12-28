@@ -17,13 +17,18 @@ class UserLogin(BaseModel):
     password: str
 
 
+class RefreshTokenRequest(BaseModel):
+    refresh_token: str = Field(..., min_length=10)
+
+
 class TokenResponse(BaseModel):
     access_token: str
+    refresh_token: str
     token_type: str = "bearer"
     user: "UserProfileOut"
 
 
-# --- User, Preferences, Addresses ---
+# --- User, Preferences, Addresses, Favorites ---
 class UserPreferencesOut(BaseModel):
     diet_type: str = "veg"
     allergies: List[str] = []
@@ -68,8 +73,22 @@ class UserProfileOut(BaseModel):
     email: EmailStr
     full_name: str
     phone: Optional[str] = None
+    role: str = "customer"
+    is_active: bool = True
     preferences: Optional[UserPreferencesOut] = None
     addresses: List[AddressOut] = []
+
+
+class FavoriteCreate(BaseModel):
+    target_type: str = Field(..., pattern="^(restaurant|dish)$")
+    target_id: str = Field(..., min_length=1, max_length=32)
+
+
+class FavoriteOut(BaseModel):
+    id: int
+    target_type: str
+    target_id: str
+    created_at: datetime
 
 
 # --- Restaurants & Menu ---
@@ -116,7 +135,7 @@ class RestaurantDetailOut(RestaurantOut):
     menu_items: List[MenuItemOut] = []
 
 
-# --- Cart & Pricing ---
+# --- Cart, Coupons & Pricing ---
 class CartItemAdd(BaseModel):
     menu_item_id: str
     quantity: int = Field(1, ge=1, le=50)
@@ -161,10 +180,46 @@ class CartOut(BaseModel):
     pricing: PricingBreakdown
 
 
+class CouponValidateRequest(BaseModel):
+    code: str = Field(..., min_length=2, max_length=40)
+
+
+class CouponValidateOut(BaseModel):
+    valid: bool
+    code: str
+    discount_amount: float
+    message: str
+    pricing: PricingBreakdown
+
+
+class CouponOut(BaseModel):
+    id: int
+    code: str
+    description: str
+    discount_type: str
+    discount_value: float
+    min_order_amount: float
+    max_discount: Optional[float] = None
+    one_time_per_user: bool
+    is_active: bool
+    expires_at: Optional[datetime] = None
+
+
+class CouponCreate(BaseModel):
+    code: str = Field(..., min_length=2, max_length=40)
+    description: str = ""
+    discount_type: str = Field("flat", pattern="^(percent|flat)$")
+    discount_value: float = Field(..., gt=0)
+    min_order_amount: float = Field(0.0, ge=0)
+    max_discount: Optional[float] = Field(None, ge=0)
+    one_time_per_user: bool = True
+
+
 # --- Checkout & Orders ---
 class CheckoutRequest(BaseModel):
     address_id: Optional[int] = None
     delivery_address: Optional[str] = None
+    coupon_code: Optional[str] = None
 
 
 class CheckoutResponse(BaseModel):
@@ -175,6 +230,7 @@ class CheckoutResponse(BaseModel):
     items: List[CartItemOut]
     pricing: PricingBreakdown
     requires_extra_confirmation: bool
+    coupon_code: Optional[str] = None
     message: str
 
 
@@ -183,6 +239,8 @@ class PlaceOrderRequest(BaseModel):
     confirmed_over_2000: bool = Field(False, description="Required True when total_amount > 2000")
     address_id: Optional[int] = None
     delivery_address: Optional[str] = None
+    coupon_code: Optional[str] = None
+    idempotency_key: Optional[str] = Field(None, max_length=64)
     payment_method: str = Field("UPI_MOCK", max_length=50)
     notes: str = Field("", max_length=500)
 
@@ -216,6 +274,7 @@ class OrderOut(BaseModel):
     delivery_fee: float
     discount_amount: float
     total_amount: float
+    coupon_code: Optional[str] = None
     payment_method: str
     payment_status: str
     estimated_delivery_minutes: int
@@ -236,6 +295,30 @@ class OrderTrackOut(BaseModel):
     is_simulated_delivery: bool = True
     current_note: str = ""
     status_history: List[OrderStatusHistoryOut] = []
+
+
+# --- Admin ---
+class AdminAnalyticsOut(BaseModel):
+    total_orders: int
+    total_customers: int
+    total_restaurants: int
+    total_revenue: float
+    active_orders: int
+
+
+class AdminOrderStatusUpdate(BaseModel):
+    status: str
+    note: str = ""
+
+
+class AdminRestaurantUpdate(BaseModel):
+    is_open: Optional[bool] = None
+    rating: Optional[float] = Field(None, ge=0, le=5)
+
+
+class AdminMenuItemUpdate(BaseModel):
+    is_available: Optional[bool] = None
+    price: Optional[float] = Field(None, gt=0)
 
 
 # --- Chat / Genie ---

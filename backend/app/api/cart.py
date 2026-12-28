@@ -3,11 +3,20 @@ from fastapi import APIRouter, Depends, HTTPException, Query, status
 from sqlalchemy.orm import Session, joinedload
 from app.api.deps import get_current_user
 from app.core.database import get_db
-from app.models import Address, Cart, CartItem, MenuItem, Restaurant, User
-from app.schemas.schemas import CartItemAdd, CartItemOut, CartItemUpdate, CartOut, PricingBreakdown
+from app.models import Address, Cart, CartItem, MenuItem, User
+from app.schemas.schemas import (
+    CartItemAdd,
+    CartItemOut,
+    CartItemUpdate,
+    CartOut,
+    CouponValidateOut,
+    CouponValidateRequest,
+    PricingBreakdown,
+)
+from app.services.coupon_service import validate_and_calculate_discount
 from app.services.pricing_service import calculate_cart_pricing
 
-router = APIRouter(prefix="/api/cart", tags=["Cart"])
+router = APIRouter(prefix="/api/v1/cart", tags=["Cart & Coupons"])
 
 
 def _get_or_create_cart(db: Session, user_id: int) -> Cart:
@@ -35,9 +44,9 @@ def _get_default_address(db: Session, user_id: int) -> Optional[Address]:
     return addr
 
 
-def _serialize_cart(db: Session, cart: Cart, user_id: int) -> CartOut:
+def _serialize_cart(db: Session, cart: Cart, user_id: int, discount_amount: float = 0.0) -> CartOut:
     addr = _get_default_address(db, user_id)
-    pricing = calculate_cart_pricing(cart, cart.restaurant, addr)
+    pricing = calculate_cart_pricing(cart, cart.restaurant, addr, discount_amount=discount_amount)
     items_out = []
     rest_name = cart.restaurant.name if cart.restaurant else None
     for ci in cart.items:
@@ -54,8 +63,8 @@ def _serialize_cart(db: Session, cart: Cart, user_id: int) -> CartOut:
                 veg_type=mi.veg_type,
                 spice_level=mi.spice_level,
                 quantity=ci.quantity,
-                unit_price=float(ci.unit_price),
-                line_total=round(float(ci.unit_price) * ci.quantity, 2),
+                unit_price=float(mi.price),
+                line_total=round(float(mi.price) * ci.quantity, 2),
                 customizations=ci.customizations or "",
                 image_url=mi.image_url,
                 allergens=[a.allergen_name for a in mi.allergens],
@@ -200,7 +209,37 @@ def clear_cart(current_user: User = Depends(get_current_user), db: Session = Dep
 
 
 @router.get("/calculate", response_model=PricingBreakdown)
-def calculate_cart_total(current_user: User = Depends(get_current_user), db: Session = Depends(get_db)):
+def calculate_cart_total(
+    coupon_code: Optional[str] = None,
+    current_user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+):
     cart = _get_or_create_cart(db, current_user.id)
     addr = _get_default_address(db, current_user.id)
-    return calculate_cart_pricing(cart, cart.restaurant, addr)
+    base = calculate_cart_pricing(cart, cart.restaurant, addr)
+    discount = 0.0
+    if coupon_code and base.subtotal > 0:
+        _, discount, _ = validate_and_calculate_discount(db, coupon_code, current_user.id, base.subtotal)
+    return calculate_cart_pricing(cart, cart.restaurant, addr, discount_amount=discount)
+
+
+@router.post("/coupon/validate", response_model=CouponValidateOut)
+def validate_coupon(
+    payload: CouponValidateRequest,
+    current_user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+):
+    cart = _get_or_create_cart(db, current_user.id)
+    if not cart.items:
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Add items to cart before applying a coupon")
+    addr = _get_default_address(db, current_user.id)
+    base = calculate_cart_pricing(cart, cart.restaurant, addr)
+    coupon, discount, msg = validate_and_calculate_discount(db, payload.code, current_user.id, base.subtotal)
+    pricing = calculate_cart_pricing(cart, cart.restaurant, addr, discount_amount=discount)
+    return CouponValidateOut(
+        valid=True,
+        code=coupon.code if coupon else payload.code.upper(),
+        discount_amount=discount,
+        message=msg,
+        pricing=pricing,
+    )

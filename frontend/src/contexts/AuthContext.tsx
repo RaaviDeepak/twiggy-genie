@@ -14,7 +14,8 @@ interface AuthContextType {
     phone?: string;
     default_city?: string;
   }) => Promise<void>;
-  logout: () => void;
+  logout: () => Promise<void>;
+  logoutAll: () => Promise<void>;
   refreshProfile: () => Promise<void>;
 }
 
@@ -33,10 +34,11 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
       return;
     }
     try {
-      const res = await api.get<UserProfile>("/api/auth/me");
+      const res = await api.get<UserProfile>("/api/v1/auth/me");
       setUser(res.data);
     } catch {
       localStorage.removeItem("twiggy_token");
+      localStorage.removeItem("twiggy_refresh_token");
       setToken(null);
       setUser(null);
     } finally {
@@ -49,8 +51,11 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
   }, [token]);
 
   const login = async (email: string, password: string) => {
-    const res = await api.post("/api/auth/login", { email, password });
+    const res = await api.post("/api/v1/auth/login", { email, password });
     localStorage.setItem("twiggy_token", res.data.access_token);
+    if (res.data.refresh_token) {
+      localStorage.setItem("twiggy_refresh_token", res.data.refresh_token);
+    }
     setToken(res.data.access_token);
     setUser(res.data.user);
   };
@@ -62,20 +67,42 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     phone?: string;
     default_city?: string;
   }) => {
-    const res = await api.post("/api/auth/register", payload);
+    const res = await api.post("/api/v1/auth/register", payload);
     localStorage.setItem("twiggy_token", res.data.access_token);
+    if (res.data.refresh_token) {
+      localStorage.setItem("twiggy_refresh_token", res.data.refresh_token);
+    }
     setToken(res.data.access_token);
     setUser(res.data.user);
   };
 
-  const logout = () => {
+  const logout = async () => {
+    const rt = localStorage.getItem("twiggy_refresh_token");
+    if (rt) {
+      try {
+        await api.post("/api/v1/auth/logout", { refresh_token: rt });
+      } catch {}
+    }
     localStorage.removeItem("twiggy_token");
+    localStorage.removeItem("twiggy_refresh_token");
+    setToken(null);
+    setUser(null);
+  };
+
+  const logoutAll = async () => {
+    try {
+      await api.post("/api/v1/auth/logout-all");
+    } catch {}
+    localStorage.removeItem("twiggy_token");
+    localStorage.removeItem("twiggy_refresh_token");
     setToken(null);
     setUser(null);
   };
 
   return (
-    <AuthContext.Provider value={{ user, token, loading, login, register, logout, refreshProfile }}>
+    <AuthContext.Provider
+      value={{ user, token, loading, login, register, logout, logoutAll, refreshProfile }}
+    >
       {children}
     </AuthContext.Provider>
   );

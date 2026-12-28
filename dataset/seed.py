@@ -16,11 +16,13 @@ BACKEND_DIR = ROOT_DIR / "backend"
 if str(BACKEND_DIR) not in sys.path:
     sys.path.insert(0, str(BACKEND_DIR))
 
+from datetime import datetime, timedelta, timezone
 from sqlalchemy.orm import Session
 from app.core.database import Base, SessionLocal, engine
 from app.core.security import get_password_hash
 from app.models import (
     Address,
+    Coupon,
     MenuCategory,
     MenuItem,
     MenuItemAllergen,
@@ -190,6 +192,7 @@ def seed_demo_user(db: Session) -> None:
         full_name="Aarav Sharma",
         phone="+91-9876543210",
         password_hash=get_password_hash("Demo@1234"),
+        role="customer",
         is_active=True,
     )
     db.add(demo)
@@ -218,6 +221,47 @@ def seed_demo_user(db: Session) -> None:
             is_default=True,
         )
     )
+
+    if not db.query(User).filter(User.email == "admin@twiggygenie.in").first():
+        admin_user = User(
+            email="admin@twiggygenie.in",
+            full_name="Platform Admin",
+            phone="+91-9800000000",
+            password_hash=get_password_hash("Admin@1234"),
+            role="platform_admin",
+            is_active=True,
+        )
+        db.add(admin_user)
+        db.flush()
+        db.add(UserPreference(user_id=admin_user.id, diet_type="veg", default_city="Bengaluru"))
+
+    if not db.query(Coupon).filter(Coupon.code == "GENIE50").first():
+        db.add(
+            Coupon(
+                code="GENIE50",
+                description="Flat ₹50 off on orders ₹200+",
+                discount_type="flat",
+                discount_value=50.0,
+                min_order_amount=200.0,
+                one_time_per_user=True,
+                is_active=True,
+                expires_at=datetime.now(timezone.utc) + timedelta(days=365),
+            )
+        )
+    if not db.query(Coupon).filter(Coupon.code == "SPICY20").first():
+        db.add(
+            Coupon(
+                code="SPICY20",
+                description="20% off up to ₹100 on orders ₹250+",
+                discount_type="percent",
+                discount_value=20.0,
+                min_order_amount=250.0,
+                max_discount=100.0,
+                one_time_per_user=False,
+                is_active=True,
+                expires_at=datetime.now(timezone.utc) + timedelta(days=365),
+            )
+        )
     db.commit()
 
 

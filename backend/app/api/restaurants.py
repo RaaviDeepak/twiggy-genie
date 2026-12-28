@@ -2,12 +2,19 @@ from typing import List, Optional
 from fastapi import APIRouter, Depends, HTTPException, Query, status
 from sqlalchemy import func
 from sqlalchemy.orm import Session, joinedload
+from app.api.deps import get_current_user
 from app.core.database import get_db
-from app.models import MenuItem, MenuItemAllergen, Restaurant
+from app.models import MenuItem, MenuItemAllergen, Restaurant, User
 from app.schemas.schemas import MenuItemOut, RestaurantDetailOut, RestaurantOut
 from app.services.geo_service import calculate_delivery_eta_minutes
+from app.services.recommendation_service import (
+    get_frequently_ordered_by_user,
+    get_personalized_recommendations,
+    get_popular_dishes,
+    get_similar_dishes,
+)
 
-router = APIRouter(tags=["Restaurants & Menu"])
+router = APIRouter(prefix="/api/v1", tags=["Restaurants, Menu & Recommendations"])
 
 
 def _to_restaurant_out(r: Restaurant) -> RestaurantOut:
@@ -60,7 +67,7 @@ def _to_menu_item_out(item: MenuItem, rest: Optional[Restaurant] = None) -> Menu
     )
 
 
-@router.get("/api/restaurants", response_model=List[RestaurantOut])
+@router.get("/restaurants", response_model=List[RestaurantOut])
 def search_restaurants(
     city: Optional[str] = None,
     cuisine: Optional[str] = None,
@@ -95,7 +102,7 @@ def search_restaurants(
     return [_to_restaurant_out(r) for r in restaurants]
 
 
-@router.get("/api/restaurants/{restaurant_id}", response_model=RestaurantDetailOut)
+@router.get("/restaurants/{restaurant_id}", response_model=RestaurantDetailOut)
 def get_restaurant_details(restaurant_id: str, db: Session = Depends(get_db)):
     rest = db.query(Restaurant).filter(Restaurant.id == restaurant_id).first()
     if not rest:
@@ -114,7 +121,7 @@ def get_restaurant_details(restaurant_id: str, db: Session = Depends(get_db)):
     )
 
 
-@router.get("/api/restaurants/{restaurant_id}/menu", response_model=List[MenuItemOut])
+@router.get("/restaurants/{restaurant_id}/menu", response_model=List[MenuItemOut])
 def get_restaurant_menu(restaurant_id: str, db: Session = Depends(get_db)):
     rest = db.query(Restaurant).filter(Restaurant.id == restaurant_id).first()
     if not rest:
@@ -129,7 +136,7 @@ def get_restaurant_menu(restaurant_id: str, db: Session = Depends(get_db)):
     return [_to_menu_item_out(item, rest) for item in items]
 
 
-@router.get("/api/menu/search", response_model=List[MenuItemOut])
+@router.get("/menu/search", response_model=List[MenuItemOut])
 def search_menu(
     q: Optional[str] = None,
     city: Optional[str] = None,
@@ -191,17 +198,13 @@ def search_menu(
 
     excluded = [a.strip().lower() for a in (exclude_allergens or "").split(",") if a.strip()]
     if excluded:
-        # Strict safety: exclude items with unknown ingredients OR containing any excluded allergen
         query = query.filter(MenuItem.ingredients_known == True)
         bad_ids = (
             db.query(MenuItemAllergen.menu_item_id)
             .filter(func.lower(MenuItemAllergen.allergen_name).in_(excluded))
         )
         query = query.filter(~MenuItem.id.in_(bad_ids))
-        if "dairy" in excluded and veg_type and veg_type.strip().lower() == "vegan":
-            pass  # Already handled by excluded list
 
-    # Vegan strictness: exclude dairy and egg allergens as well if veg_type == 'vegan'
     if veg_type and veg_type.strip().lower() == "vegan":
         query = query.filter(MenuItem.ingredients_known == True)
         animal_ids = (
@@ -223,7 +226,7 @@ def search_menu(
     return results
 
 
-@router.get("/api/menu/{menu_item_id}", response_model=MenuItemOut)
+@router.get("/menu/{menu_item_id}", response_model=MenuItemOut)
 def get_menu_item_details(menu_item_id: str, db: Session = Depends(get_db)):
     item = (
         db.query(MenuItem)
@@ -234,3 +237,31 @@ def get_menu_item_details(menu_item_id: str, db: Session = Depends(get_db)):
     if not item:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=f"Menu item {menu_item_id} not found")
     return _to_menu_item_out(item)
+
+
+@router.get("/recommendations/popular", response_model=List[MenuItemOut])
+def popular_dishes(city: Optional[str] = None, limit: int = Query(8, ge=1, le=20), db: Session = Depends(get_db)):
+    return [_to_menu_item_out(i) for i in get_popular_dishes(db, city=city, limit=limit)]
+
+
+@router.get("/recommendations/personalized", response_model=List[MenuItemOut])
+def personalized_dishes(
+    limit: int = Query(8, ge=1, le=20),
+    current_user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+):
+    return [_to_menu_item_out(i) for i in get_personalized_recommendations(db, current_user, limit=limit)]
+
+
+@router.get("/recommendations/frequently-ordered", response_model=List[MenuItemOut])
+def frequently_ordered_dishes(
+    limit: int = Query(6, ge=1, le=20),
+    current_user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+):
+    return [_to_menu_item_out(i) for i in get_frequently_ordered_by_user(db, current_user.id, limit=limit)]
+
+
+@router.get("/recommendations/similar/{menu_item_id}", response_model=List[MenuItemOut])
+def similar_dishes(menu_item_id: str, limit: int = Query(6, ge=1, le=20), db: Session = Depends(get_db)):
+    return [_to_menu_item_out(i) for i in get_similar_dishes(db, menu_item_id, limit=limit)]

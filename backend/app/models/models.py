@@ -6,7 +6,6 @@ from sqlalchemy import (
     DateTime,
     Float,
     ForeignKey,
-    Index,
     Integer,
     JSON,
     Numeric,
@@ -28,13 +27,19 @@ JSONType = JSON().with_variant(JSONB(), "postgresql")
 
 class User(Base):
     __tablename__ = "users"
+    __table_args__ = (
+        CheckConstraint("role IN ('customer', 'restaurant_admin', 'platform_admin')", name="ck_users_role"),
+    )
 
     id = Column(Integer, primary_key=True, index=True)
     email = Column(String(255), unique=True, nullable=False, index=True)
     full_name = Column(String(255), nullable=False)
     phone = Column(String(30), nullable=True)
     password_hash = Column(String(255), nullable=False)
+    role = Column(String(30), nullable=False, default="customer", index=True)
     is_active = Column(Boolean, nullable=False, default=True)
+    failed_login_attempts = Column(Integer, nullable=False, default=0)
+    locked_until = Column(DateTime(timezone=True), nullable=True)
     created_at = Column(DateTime(timezone=True), nullable=False, default=utcnow)
     updated_at = Column(DateTime(timezone=True), nullable=False, default=utcnow, onupdate=utcnow)
 
@@ -43,6 +48,23 @@ class User(Base):
     cart = relationship("Cart", back_populates="user", uselist=False, cascade="all, delete-orphan")
     orders = relationship("Order", back_populates="user", cascade="all, delete-orphan")
     conversations = relationship("Conversation", back_populates="user", cascade="all, delete-orphan")
+    refresh_tokens = relationship("RefreshToken", back_populates="user", cascade="all, delete-orphan")
+    favorites = relationship("UserFavorite", back_populates="user", cascade="all, delete-orphan")
+
+
+class RefreshToken(Base):
+    __tablename__ = "refresh_tokens"
+
+    id = Column(Integer, primary_key=True)
+    user_id = Column(Integer, ForeignKey("users.id", ondelete="CASCADE"), nullable=False, index=True)
+    jti = Column(String(64), unique=True, nullable=False, index=True)
+    token_hash = Column(String(128), unique=True, nullable=False)
+    expires_at = Column(DateTime(timezone=True), nullable=False)
+    revoked_at = Column(DateTime(timezone=True), nullable=True)
+    replaced_by_jti = Column(String(64), nullable=True)
+    created_at = Column(DateTime(timezone=True), nullable=False, default=utcnow)
+
+    user = relationship("User", back_populates="refresh_tokens")
 
 
 class UserPreference(Base):
@@ -59,6 +81,22 @@ class UserPreference(Base):
     updated_at = Column(DateTime(timezone=True), nullable=False, default=utcnow, onupdate=utcnow)
 
     user = relationship("User", back_populates="preferences")
+
+
+class UserFavorite(Base):
+    __tablename__ = "user_favorites"
+    __table_args__ = (
+        CheckConstraint("target_type IN ('restaurant', 'dish')", name="ck_user_favorites_type"),
+        UniqueConstraint("user_id", "target_type", "target_id", name="uq_user_favorites_target"),
+    )
+
+    id = Column(Integer, primary_key=True)
+    user_id = Column(Integer, ForeignKey("users.id", ondelete="CASCADE"), nullable=False, index=True)
+    target_type = Column(String(20), nullable=False)
+    target_id = Column(String(32), nullable=False)
+    created_at = Column(DateTime(timezone=True), nullable=False, default=utcnow)
+
+    user = relationship("User", back_populates="favorites")
 
 
 class Address(Base):
@@ -161,6 +199,38 @@ class MenuItemAllergen(Base):
     menu_item = relationship("MenuItem", back_populates="allergens")
 
 
+class Coupon(Base):
+    __tablename__ = "coupons"
+    __table_args__ = (
+        CheckConstraint("discount_type IN ('percent', 'flat')", name="ck_coupons_discount_type"),
+    )
+
+    id = Column(Integer, primary_key=True)
+    code = Column(String(40), unique=True, nullable=False, index=True)
+    description = Column(String(255), nullable=False, default="")
+    discount_type = Column(String(20), nullable=False, default="flat")
+    discount_value = Column(Numeric(10, 2), nullable=False)
+    min_order_amount = Column(Numeric(10, 2), nullable=False, default=0.0)
+    max_discount = Column(Numeric(10, 2), nullable=True)
+    one_time_per_user = Column(Boolean, nullable=False, default=True)
+    is_active = Column(Boolean, nullable=False, default=True)
+    expires_at = Column(DateTime(timezone=True), nullable=True)
+    created_at = Column(DateTime(timezone=True), nullable=False, default=utcnow)
+
+
+class CouponRedemption(Base):
+    __tablename__ = "coupon_redemptions"
+    __table_args__ = (
+        UniqueConstraint("coupon_id", "user_id", "order_id", name="uq_coupon_redemption_order"),
+    )
+
+    id = Column(Integer, primary_key=True)
+    coupon_id = Column(Integer, ForeignKey("coupons.id", ondelete="CASCADE"), nullable=False, index=True)
+    user_id = Column(Integer, ForeignKey("users.id", ondelete="CASCADE"), nullable=False, index=True)
+    order_id = Column(String(36), ForeignKey("orders.id", ondelete="CASCADE"), nullable=False)
+    redeemed_at = Column(DateTime(timezone=True), nullable=False, default=utcnow)
+
+
 class Cart(Base):
     __tablename__ = "carts"
 
@@ -196,18 +266,23 @@ class CartItem(Base):
 
 class Order(Base):
     __tablename__ = "orders"
+    __table_args__ = (
+        UniqueConstraint("user_id", "idempotency_key", name="uq_orders_user_idempotency"),
+    )
 
     id = Column(String(36), primary_key=True)
     user_id = Column(Integer, ForeignKey("users.id", ondelete="CASCADE"), nullable=False, index=True)
     restaurant_id = Column(String(32), ForeignKey("restaurants.id"), nullable=False)
     address_id = Column(Integer, ForeignKey("addresses.id", ondelete="SET NULL"), nullable=True)
     delivery_address_snapshot = Column(Text, nullable=False)
-    status = Column(String(40), nullable=False, default="Pending", index=True)
+    status = Column(String(40), nullable=False, default="PENDING", index=True)
     subtotal = Column(Numeric(10, 2), nullable=False)
     tax_amount = Column(Numeric(10, 2), nullable=False)
     delivery_fee = Column(Numeric(10, 2), nullable=False)
     discount_amount = Column(Numeric(10, 2), nullable=False, default=0.0)
     total_amount = Column(Numeric(10, 2), nullable=False)
+    coupon_code = Column(String(40), nullable=True)
+    idempotency_key = Column(String(64), nullable=True)
     payment_method = Column(String(50), nullable=False, default="UPI_MOCK")
     payment_status = Column(String(30), nullable=False, default="PAID_MOCK")
     estimated_delivery_minutes = Column(Integer, nullable=False, default=30)
@@ -219,7 +294,12 @@ class Order(Base):
     user = relationship("User", back_populates="orders")
     restaurant = relationship("Restaurant")
     items = relationship("OrderItem", back_populates="order", cascade="all, delete-orphan")
-    status_history = relationship("OrderStatusHistory", back_populates="order", cascade="all, delete-orphan", order_by="OrderStatusHistory.created_at")
+    status_history = relationship(
+        "OrderStatusHistory",
+        back_populates="order",
+        cascade="all, delete-orphan",
+        order_by="OrderStatusHistory.created_at",
+    )
 
 
 class OrderItem(Base):
@@ -261,7 +341,12 @@ class Conversation(Base):
     updated_at = Column(DateTime(timezone=True), nullable=False, default=utcnow, onupdate=utcnow)
 
     user = relationship("User", back_populates="conversations")
-    messages = relationship("Message", back_populates="conversation", cascade="all, delete-orphan", order_by="Message.created_at")
+    messages = relationship(
+        "Message",
+        back_populates="conversation",
+        cascade="all, delete-orphan",
+        order_by="Message.created_at",
+    )
 
 
 class Message(Base):

@@ -35,7 +35,7 @@ export const GenieChatPage: React.FC = () => {
   const loadConversations = async () => {
     if (!user) return;
     try {
-      const res = await api.get<Conversation[]>("/api/chat/conversations");
+      const res = await api.get<Conversation[]>("/api/v1/chat/conversations");
       setConversations(res.data);
     } catch {}
   };
@@ -117,7 +117,7 @@ export const GenieChatPage: React.FC = () => {
     setStreaming(true);
 
     try {
-      const response = await fetch(`${API_URL}/api/chat/stream`, {
+      const response = await fetch(`${API_URL}/api/v1/chat/stream`, {
         method: "POST",
         headers: {
           "Content-Type": "application/json",

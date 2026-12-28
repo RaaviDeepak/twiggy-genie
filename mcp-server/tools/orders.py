@@ -12,7 +12,7 @@ def register_order_tools(mcp):
         try:
             data = await call_commerce_api(
                 "POST",
-                "/api/orders/checkout",
+                "/api/v1/orders/checkout",
                 json_body={"address_id": address_id, "delivery_address": delivery_address},
             )
             return {"ok": True, "checkout": data}
@@ -36,7 +36,7 @@ def register_order_tools(mcp):
         try:
             data = await call_commerce_api(
                 "POST",
-                "/api/orders",
+                "/api/v1/orders",
                 json_body={
                     "confirmed": confirmed,
                     "confirmed_over_2000": confirmed_over_2000,
@@ -55,7 +55,7 @@ def register_order_tools(mcp):
         order_id: str = Field(..., min_length=1, description="Order ID, e.g. TWG-1234ABCD"),
     ) -> Dict[str, Any]:
         try:
-            data = await call_commerce_api("GET", f"/api/orders/{order_id}")
+            data = await call_commerce_api("GET", f"/api/v1/orders/{order_id}")
             return {"ok": True, "order": data}
         except (PermissionError, CommerceAPIError) as exc:
             return {"ok": False, "error": str(exc)}
@@ -63,7 +63,7 @@ def register_order_tools(mcp):
     @mcp.tool(description="Retrieve the authenticated user's order history.")
     async def get_order_history() -> Dict[str, Any]:
         try:
-            data = await call_commerce_api("GET", "/api/orders")
+            data = await call_commerce_api("GET", "/api/v1/orders")
             return {"ok": True, "count": len(data), "orders": data}
         except (PermissionError, CommerceAPIError) as exc:
             return {"ok": False, "error": str(exc)}
@@ -73,7 +73,7 @@ def register_order_tools(mcp):
         order_id: str = Field(..., min_length=1, description="Order ID to track"),
     ) -> Dict[str, Any]:
         try:
-            data = await call_commerce_api("GET", f"/api/orders/{order_id}/track")
+            data = await call_commerce_api("GET", f"/api/v1/orders/{order_id}/track")
             return {"ok": True, "tracking": data}
         except (PermissionError, CommerceAPIError) as exc:
             return {"ok": False, "error": str(exc)}
@@ -83,7 +83,7 @@ def register_order_tools(mcp):
         order_id: str = Field(..., min_length=1, description="Order ID to cancel"),
     ) -> Dict[str, Any]:
         try:
-            data = await call_commerce_api("POST", f"/api/orders/{order_id}/cancel")
+            data = await call_commerce_api("POST", f"/api/v1/orders/{order_id}/cancel")
             return {"ok": True, "order": data}
         except (PermissionError, CommerceAPIError) as exc:
             return {"ok": False, "error": str(exc)}

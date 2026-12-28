@@ -7,7 +7,7 @@ def register_user_tools(mcp):
     @mcp.tool(description="Retrieve the authenticated user's profile, saved addresses, and dietary preferences.")
     async def get_user_profile() -> Dict[str, Any]:
         try:
-            data = await call_commerce_api("GET", "/api/users/profile")
+            data = await call_commerce_api("GET", "/api/v1/users/profile")
             return {"ok": True, "profile": data}
         except (PermissionError, CommerceAPIError) as exc:
             return {"ok": False, "error": str(exc)}
@@ -37,7 +37,7 @@ def register_user_tools(mcp):
                 body["max_budget"] = max_budget
             if spice_preference is not None:
                 body["spice_preference"] = spice_preference
-            data = await call_commerce_api("PUT", "/api/users/preferences", json_body=body)
+            data = await call_commerce_api("PUT", "/api/v1/users/preferences", json_body=body)
             return {"ok": True, "preferences": data}
         except (PermissionError, CommerceAPIError) as exc:
             return {"ok": False, "error": str(exc)}

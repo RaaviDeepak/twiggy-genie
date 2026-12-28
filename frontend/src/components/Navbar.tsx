@@ -1,6 +1,6 @@
 import React, { useState } from "react";
 import { Link, useLocation } from "react-router-dom";
-import { Sparkles, ShoppingBag, Compass, PackageCheck, User, LogOut, Menu, X } from "lucide-react";
+import { Sparkles, ShoppingBag, Compass, PackageCheck, User, LogOut, Menu, X, Shield } from "lucide-react";
 import { useAuth } from "../contexts/AuthContext";
 import { useCart } from "../contexts/CartContext";
 import { AuthModal } from "./AuthModal";
@@ -19,6 +19,9 @@ export const Navbar: React.FC = () => {
     { to: "/restaurants", label: "Restaurants", icon: Compass },
     { to: "/orders", label: "Orders", icon: PackageCheck },
     { to: "/profile", label: "Profile", icon: User },
+    ...(user && (user.role === "platform_admin" || user.role === "restaurant_admin")
+      ? [{ to: "/admin", label: "Admin", icon: Shield }]
+      : []),
   ];
 
   return (

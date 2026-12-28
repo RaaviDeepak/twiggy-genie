@@ -1,10 +1,11 @@
 import React, { useEffect, useState } from "react";
 import { useNavigate } from "react-router-dom";
-import { CreditCard, MapPin, ShieldCheck, AlertTriangle } from "lucide-react";
+import { CreditCard, MapPin, ShieldCheck, AlertTriangle, Tag } from "lucide-react";
 import { api } from "../services/api";
 import { useAuth } from "../contexts/AuthContext";
 import { useCart } from "../contexts/CartContext";
 import { AuthModal } from "../components/AuthModal";
+import type { PricingBreakdown } from "../types";
 
 export const CheckoutPage: React.FC = () => {
   const { user } = useAuth();
@@ -15,6 +16,11 @@ export const CheckoutPage: React.FC = () => {
   const [customAddress, setCustomAddress] = useState("");
   const [paymentMethod, setPaymentMethod] = useState("UPI_MOCK");
   const [notes, setNotes] = useState("");
+  const [couponInput, setCouponInput] = useState("");
+  const [appliedCoupon, setAppliedCoupon] = useState<string | null>(null);
+  const [couponMsg, setCouponMsg] = useState("");
+  const [couponPricing, setCouponPricing] = useState<PricingBreakdown | null>(null);
+
   const [confirmed, setConfirmed] = useState(false);
   const [confirmedOver2000, setConfirmedOver2000] = useState(false);
   const [error, setError] = useState("");
@@ -45,7 +51,23 @@ export const CheckoutPage: React.FC = () => {
   }
 
   const items = cart?.items || [];
-  const pricing = cart?.pricing;
+  const pricing = couponPricing || cart?.pricing;
+
+  const handleApplyCoupon = async () => {
+    setError("");
+    setCouponMsg("");
+    if (!couponInput.trim()) return;
+    try {
+      const res = await api.post("/api/v1/cart/coupon/validate", { code: couponInput.trim() });
+      setAppliedCoupon(res.data.code);
+      setCouponPricing(res.data.pricing);
+      setCouponMsg(res.data.message);
+    } catch (err: any) {
+      setAppliedCoupon(null);
+      setCouponPricing(null);
+      setError(err?.response?.data?.detail || "Invalid coupon");
+    }
+  };
 
   const handlePlaceOrder = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -60,14 +82,21 @@ export const CheckoutPage: React.FC = () => {
     }
     setPlacing(true);
     try {
-      const res = await api.post("/api/orders", {
-        confirmed: true,
-        confirmed_over_2000: confirmedOver2000,
-        address_id: customAddress.trim() ? null : selectedAddressId,
-        delivery_address: customAddress.trim() || null,
-        payment_method: paymentMethod,
-        notes,
-      });
+      const idempotencyKey = crypto.randomUUID ? crypto.randomUUID() : `${Date.now()}-${Math.random()}`;
+      const res = await api.post(
+        "/api/v1/orders",
+        {
+          confirmed: true,
+          confirmed_over_2000: confirmedOver2000,
+          address_id: customAddress.trim() ? null : selectedAddressId,
+          delivery_address: customAddress.trim() || null,
+          coupon_code: appliedCoupon,
+          idempotency_key: idempotencyKey,
+          payment_method: paymentMethod,
+          notes,
+        },
+        { headers: { "Idempotency-Key": idempotencyKey } }
+      );
       await refreshCart();
       navigate(`/orders/${res.data.id}`);
     } catch (err: any) {
@@ -94,7 +123,6 @@ export const CheckoutPage: React.FC = () => {
       ) : (
         <form onSubmit={handlePlaceOrder} className="grid gap-6 lg:grid-cols-12">
           <div className="space-y-5 lg:col-span-7">
-            {/* Delivery Address */}
             <div className="rounded-3xl border border-plum-100 bg-white p-5 shadow-sm">
               <div className="mb-3 flex items-center gap-2 font-bold text-plum-900">
                 <MapPin className="h-5 w-5 text-saffron-500" />
@@ -139,7 +167,6 @@ export const CheckoutPage: React.FC = () => {
               </div>
             </div>
 
-            {/* Payment Method (Mock) */}
             <div className="rounded-3xl border border-plum-100 bg-white p-5 shadow-sm">
               <div className="mb-3 flex items-center justify-between">
                 <div className="flex items-center gap-2 font-bold text-plum-900">
@@ -185,7 +212,6 @@ export const CheckoutPage: React.FC = () => {
             </div>
           </div>
 
-          {/* Order Summary */}
           <div className="lg:col-span-5">
             <div className="rounded-3xl border border-plum-100 bg-white p-5 shadow-sm">
               <h3 className="font-bold text-plum-900">Order Summary · {cart?.restaurant_name}</h3>
@@ -200,12 +226,39 @@ export const CheckoutPage: React.FC = () => {
                 ))}
               </div>
 
+              {/* Coupon */}
+              <div className="mt-3 border-b border-slate-100 pb-3">
+                <div className="flex items-center gap-2">
+                  <Tag className="h-4 w-4 text-plum-600" />
+                  <input
+                    value={couponInput}
+                    onChange={(e) => setCouponInput(e.target.value.toUpperCase())}
+                    placeholder="Coupon (e.g. GENIE50, SPICY20)"
+                    className="flex-1 rounded-xl border border-slate-200 px-3 py-1.5 text-xs focus:outline-none"
+                  />
+                  <button
+                    type="button"
+                    onClick={handleApplyCoupon}
+                    className="rounded-xl bg-plum-100 px-3 py-1.5 text-xs font-bold text-plum-800 hover:bg-plum-200"
+                  >
+                    Apply
+                  </button>
+                </div>
+                {couponMsg && <p className="mt-1.5 text-xs font-semibold text-emerald-600">{couponMsg}</p>}
+              </div>
+
               {pricing && (
                 <div className="mt-3 space-y-1.5 text-sm">
                   <div className="flex justify-between text-slate-600">
                     <span>Subtotal</span>
                     <span>₹{pricing.subtotal.toFixed(2)}</span>
                   </div>
+                  {pricing.discount_amount > 0 && (
+                    <div className="flex justify-between text-emerald-600 font-semibold">
+                      <span>Discount ({appliedCoupon})</span>
+                      <span>-₹{pricing.discount_amount.toFixed(2)}</span>
+                    </div>
+                  )}
                   <div className="flex justify-between text-slate-600">
                     <span>GST (5%)</span>
                     <span>₹{pricing.tax_amount.toFixed(2)}</span>

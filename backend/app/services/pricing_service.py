@@ -1,4 +1,4 @@
-from typing import List, Optional
+from typing import Optional
 from app.models import Address, Cart, Restaurant
 from app.schemas.schemas import PricingBreakdown
 from app.services.geo_service import calculate_delivery_eta_minutes
@@ -13,6 +13,7 @@ def calculate_cart_pricing(
     cart: Optional[Cart],
     restaurant: Optional[Restaurant] = None,
     address: Optional[Address] = None,
+    discount_amount: float = 0.0,
 ) -> PricingBreakdown:
     if not cart or not cart.items:
         return PricingBreakdown(
@@ -26,10 +27,10 @@ def calculate_cart_pricing(
         )
 
     subtotal = round(sum(float(item.unit_price) * item.quantity for item in cart.items), 2)
-    tax_amount = round(subtotal * GST_RATE, 2)
+    taxable = max(0.0, subtotal - discount_amount)
+    tax_amount = round(taxable * GST_RATE, 2)
     delivery_fee = 0.0 if subtotal >= FREE_DELIVERY_THRESHOLD else BASE_DELIVERY_FEE
-    discount_amount = 0.0
-    total_amount = round(subtotal + tax_amount + delivery_fee - discount_amount, 2)
+    total_amount = round(max(0.0, subtotal - discount_amount) + tax_amount + delivery_fee, 2)
 
     max_prep = max((item.menu_item.prep_minutes for item in cart.items if item.menu_item), default=15)
     if restaurant:
@@ -48,7 +49,7 @@ def calculate_cart_pricing(
         subtotal=subtotal,
         tax_amount=tax_amount,
         delivery_fee=delivery_fee,
-        discount_amount=discount_amount,
+        discount_amount=round(discount_amount, 2),
         total_amount=total_amount,
         estimated_delivery_minutes=eta,
         requires_extra_confirmation=total_amount > HIGH_VALUE_ORDER_THRESHOLD,

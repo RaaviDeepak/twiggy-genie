@@ -61,12 +61,12 @@ def live_services():
 
 def _get_token(backend_url: str, email: str) -> str:
     r = httpx.post(
-        f"{backend_url}/api/auth/register",
+        f"{backend_url}/api/v1/auth/register",
         json={"email": email, "full_name": "MCP Tester", "password": "TestPass@123", "default_city": "Bengaluru"},
     )
     if r.status_code == 201:
         return r.json()["access_token"]
-    r = httpx.post(f"{backend_url}/api/auth/login", json={"email": email, "password": "TestPass@123"})
+    r = httpx.post(f"{backend_url}/api/v1/auth/login", json={"email": email, "password": "TestPass@123"})
     r.raise_for_status()
     return r.json()["access_token"]
 

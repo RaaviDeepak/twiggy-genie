@@ -41,7 +41,7 @@ export const CartProvider: React.FC<{ children: React.ReactNode }> = ({ children
       return;
     }
     try {
-      const res = await api.get<Cart>("/api/cart");
+      const res = await api.get<Cart>("/api/v1/cart");
       setCart(res.data);
     } catch {
       setCart(emptyCart);
@@ -56,7 +56,7 @@ export const CartProvider: React.FC<{ children: React.ReactNode }> = ({ children
     setLoading(true);
     try {
       const res = await api.post<Cart>(
-        `/api/cart/items?replace_cart=${replaceCart}`,
+        `/api/v1/cart/items?replace_cart=${replaceCart}`,
         { menu_item_id: menuItemId, quantity, customizations: "" }
       );
       setCart(res.data);
@@ -68,7 +68,7 @@ export const CartProvider: React.FC<{ children: React.ReactNode }> = ({ children
   const updateQuantity = async (cartItemId: number, quantity: number) => {
     setLoading(true);
     try {
-      const res = await api.patch<Cart>(`/api/cart/items/${cartItemId}`, { quantity });
+      const res = await api.patch<Cart>(`/api/v1/cart/items/${cartItemId}`, { quantity });
       setCart(res.data);
     } finally {
       setLoading(false);
@@ -78,7 +78,7 @@ export const CartProvider: React.FC<{ children: React.ReactNode }> = ({ children
   const removeItem = async (cartItemId: number) => {
     setLoading(true);
     try {
-      const res = await api.delete<Cart>(`/api/cart/items/${cartItemId}`);
+      const res = await api.delete<Cart>(`/api/v1/cart/items/${cartItemId}`);
       setCart(res.data);
     } finally {
       setLoading(false);
@@ -88,7 +88,7 @@ export const CartProvider: React.FC<{ children: React.ReactNode }> = ({ children
   const clearCart = async () => {
     setLoading(true);
     try {
-      const res = await api.delete<Cart>("/api/cart");
+      const res = await api.delete<Cart>("/api/v1/cart");
       setCart(res.data);
     } finally {
       setLoading(false);

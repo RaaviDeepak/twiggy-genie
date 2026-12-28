@@ -23,8 +23,30 @@ export interface UserProfile {
   email: string;
   full_name: string;
   phone?: string | null;
+  role: "customer" | "restaurant_admin" | "platform_admin";
+  is_active: boolean;
   preferences?: UserPreferences | null;
   addresses: Address[];
+}
+
+export interface AdminAnalytics {
+  total_orders: number;
+  total_customers: number;
+  total_restaurants: number;
+  total_revenue: number;
+  active_orders: number;
+}
+
+export interface Coupon {
+  id: number;
+  code: string;
+  description: string;
+  discount_type: "percent" | "flat";
+  discount_value: number;
+  min_order_amount: number;
+  max_discount?: number | null;
+  one_time_per_user: boolean;
+  is_active: boolean;
 }
 
 export interface Restaurant {

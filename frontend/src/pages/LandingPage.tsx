@@ -30,7 +30,7 @@ export const LandingPage: React.FC = () => {
 
   useEffect(() => {
     api
-      .get<Restaurant[]>("/api/restaurants?is_open=true&limit=6")
+      .get<Restaurant[]>("/api/v1/restaurants?is_open=true&limit=6")
       .then((res) => setRestaurants(res.data))
       .catch(() => {});
   }, []);

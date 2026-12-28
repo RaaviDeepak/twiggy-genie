@@ -7,7 +7,7 @@ def register_cart_tools(mcp):
     @mcp.tool(description="Retrieve the authenticated user's current shopping cart and pricing breakdown.")
     async def get_cart() -> Dict[str, Any]:
         try:
-            data = await call_commerce_api("GET", "/api/cart")
+            data = await call_commerce_api("GET", "/api/v1/cart")
             return {"ok": True, "cart": data}
         except (PermissionError, CommerceAPIError) as exc:
             return {"ok": False, "error": str(exc)}
@@ -22,7 +22,7 @@ def register_cart_tools(mcp):
         try:
             data = await call_commerce_api(
                 "POST",
-                "/api/cart/items",
+                "/api/v1/cart/items",
                 params={"replace_cart": replace_cart},
                 json_body={
                     "menu_item_id": menu_item_id,
@@ -46,7 +46,7 @@ def register_cart_tools(mcp):
                 body["quantity"] = quantity
             if customizations is not None:
                 body["customizations"] = customizations
-            data = await call_commerce_api("PATCH", f"/api/cart/items/{cart_item_id}", json_body=body)
+            data = await call_commerce_api("PATCH", f"/api/v1/cart/items/{cart_item_id}", json_body=body)
             return {"ok": True, "cart": data}
         except (PermissionError, CommerceAPIError) as exc:
             return {"ok": False, "error": str(exc)}
@@ -56,7 +56,7 @@ def register_cart_tools(mcp):
         cart_item_id: int = Field(..., ge=1, description="Cart item ID to remove"),
     ) -> Dict[str, Any]:
         try:
-            data = await call_commerce_api("DELETE", f"/api/cart/items/{cart_item_id}")
+            data = await call_commerce_api("DELETE", f"/api/v1/cart/items/{cart_item_id}")
             return {"ok": True, "cart": data}
         except (PermissionError, CommerceAPIError) as exc:
             return {"ok": False, "error": str(exc)}
@@ -64,7 +64,7 @@ def register_cart_tools(mcp):
     @mcp.tool(description="Clear all items from the authenticated user's cart.")
     async def clear_cart() -> Dict[str, Any]:
         try:
-            data = await call_commerce_api("DELETE", "/api/cart")
+            data = await call_commerce_api("DELETE", "/api/v1/cart")
             return {"ok": True, "cart": data}
         except (PermissionError, CommerceAPIError) as exc:
             return {"ok": False, "error": str(exc)}
@@ -72,7 +72,7 @@ def register_cart_tools(mcp):
     @mcp.tool(description="Calculate item subtotal, taxes, delivery charges, discounts, and final payable amount.")
     async def calculate_cart_total() -> Dict[str, Any]:
         try:
-            data = await call_commerce_api("GET", "/api/cart/calculate")
+            data = await call_commerce_api("GET", "/api/v1/cart/calculate")
             return {"ok": True, "pricing": data}
         except (PermissionError, CommerceAPIError) as exc:
             return {"ok": False, "error": str(exc)}

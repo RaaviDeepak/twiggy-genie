@@ -1,24 +1,27 @@
+from typing import List
 from fastapi import APIRouter, Depends, HTTPException, status
 from sqlalchemy.orm import Session
-from app.api.auth import _build_user_profile
+from app.api.auth import build_user_profile
 from app.api.deps import get_current_user
 from app.core.database import get_db
-from app.models import Address, User, UserPreference
+from app.models import Address, User, UserFavorite, UserPreference
 from app.schemas.schemas import (
     AddressCreate,
     AddressOut,
+    FavoriteCreate,
+    FavoriteOut,
     UserPreferencesOut,
     UserPreferencesUpdate,
     UserProfileOut,
 )
 from app.services.geo_service import get_city_coords
 
-router = APIRouter(prefix="/api/users", tags=["Users"])
+router = APIRouter(prefix="/api/v1/users", tags=["Users"])
 
 
 @router.get("/profile", response_model=UserProfileOut)
 def get_profile(current_user: User = Depends(get_current_user)):
-    return _build_user_profile(current_user)
+    return build_user_profile(current_user)
 
 
 @router.put("/preferences", response_model=UserPreferencesOut)
@@ -57,7 +60,7 @@ def update_preferences(
     )
 
 
-@router.get("/addresses", response_model=list[AddressOut])
+@router.get("/addresses", response_model=List[AddressOut])
 def list_addresses(current_user: User = Depends(get_current_user)):
     return [
         AddressOut(
@@ -122,4 +125,64 @@ def delete_address(
     if not addr:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Address not found")
     db.delete(addr)
+    db.commit()
+
+
+@router.get("/favorites", response_model=List[FavoriteOut])
+def list_favorites(current_user: User = Depends(get_current_user), db: Session = Depends(get_db)):
+    favs = db.query(UserFavorite).filter(UserFavorite.user_id == current_user.id).all()
+    return [
+        FavoriteOut(id=f.id, target_type=f.target_type, target_id=f.target_id, created_at=f.created_at)
+        for f in favs
+    ]
+
+
+@router.post("/favorites", response_model=FavoriteOut, status_code=status.HTTP_201_CREATED)
+def add_favorite(
+    payload: FavoriteCreate,
+    current_user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+):
+    existing = (
+        db.query(UserFavorite)
+        .filter(
+            UserFavorite.user_id == current_user.id,
+            UserFavorite.target_type == payload.target_type,
+            UserFavorite.target_id == payload.target_id,
+        )
+        .first()
+    )
+    if existing:
+        return FavoriteOut(
+            id=existing.id,
+            target_type=existing.target_type,
+            target_id=existing.target_id,
+            created_at=existing.created_at,
+        )
+    fav = UserFavorite(user_id=current_user.id, target_type=payload.target_type, target_id=payload.target_id)
+    db.add(fav)
+    db.commit()
+    db.refresh(fav)
+    return FavoriteOut(id=fav.id, target_type=fav.target_type, target_id=fav.target_id, created_at=fav.created_at)
+
+
+@router.delete("/favorites/{target_type}/{target_id}", status_code=status.HTTP_204_NO_CONTENT)
+def remove_favorite(
+    target_type: str,
+    target_id: str,
+    current_user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+):
+    fav = (
+        db.query(UserFavorite)
+        .filter(
+            UserFavorite.user_id == current_user.id,
+            UserFavorite.target_type == target_type,
+            UserFavorite.target_id == target_id,
+        )
+        .first()
+    )
+    if not fav:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Favorite not found")
+    db.delete(fav)
     db.commit()
